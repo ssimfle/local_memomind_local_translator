@@ -1,0 +1,59 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest stable Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|rc|candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ios-server/MemoASRLocalSpike.xcodeproj \
+            -scheme MemoASRLocalSpike \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Package IPA
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/MemoASRLocalSpike.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/out/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/out/Payload/"
+          cd "$RUNNER_TEMP/out"
+          zip -qry MemoLocal-unsigned.ipa Payload
+          ls -lh MemoLocal-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MemoLocal-unsigned-ipa
+          path: ${{ runner.temp }}/out/MemoLocal-unsigned.ipa
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
