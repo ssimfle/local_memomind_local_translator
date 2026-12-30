@@ -11,7 +11,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-26]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -48,12 +52,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MemoLocal-unsigned-ipa
+          name: MemoLocal-unsigned-ipa-${{ matrix.runner }}
           path: ${{ runner.temp }}/out/MemoLocal-unsigned.ipa
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: build-log
+          name: build-log-${{ matrix.runner }}
           path: ${{ runner.temp }}/build.log
